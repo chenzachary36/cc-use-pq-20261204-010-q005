@@ -15,4 +15,16 @@ CLI 接收 UTF-8 JSON 文件或标准输入。办理请求用独立请求号重�
 
 收件结束后，达到独立机构门槛并且意见有多数时可以出具匿名结论。正式发布会冻结采用的具体意见。评阅凭据计划退休会结束其在途席位。凭据来源存疑时，已发布且采用有关意见的结论会被限制使用，历史签署仍可核。补评后可办理更正，原材料经办人可查已正式签收的结论是否需要撤除或替用。
 
-审计员可按批次查询事件摘要，核查历史签名和摘录发放，检查台账内的业务引用，并用独立保存的流水检查点核对历史边界。运行示例见 `samples/acceptance.mjs`。
+当同一份材料的两条已签署基础意见发生实质分歧时，系统另走一次“争议有限核查”，不会重发全文，也不会把核查人当成普通同范围票：
+
+1. 收件员用 `apply-dispute-review` 绑定两条结论不同的原意见，并登记本次申请查看的若干出处行；一次争议只对应一份材料的一个未完结流程。
+2. 参与者经收件员用 `grant-supplement-consent` 同意其中部分出处行，同时给定 `purpose` 和 `until`；同意范围必须是申请行的子集，有效期不得超过本轮评阅窗口。`revoke-supplement-consent` 可中止授权，并阻止在途核查、限制已使用该核查链的结论。
+3. 评阅负责人用 `assign-inspection` 指定一名独立核查人。核查人必须持有有效且覆盖本轮主题的凭据，且不得来自两条原意见的评阅人或其机构，也不得已参与本材料的基础席位。
+4. 核查人依次办理 `open-inspection`、`view-inspection`、`acknowledge-inspection` 和 `file-inspection-finding`。领取签名绑定本次范围、实际内容摘要以及所要解决的两条意见分歧；认领签名明确记录实际领取的回证和 `resolves` 目标。只有获准的出处行会在 `view-inspection` 的签名回证结果中返回。
+5. 核查结论为 `resolved` 时，必须用签名结果指定本次争议中的哪些原意见可继续使用；`insufficient` 或 `inconclusive` 不得指定延续意见。缺少签名领取、内容摘要不符、范围不足、凭据存疑或补充授权已中止时，不能通过争议发布；不足的独立意见仍须按原席位流程补办。负责人可用 `close-dispute` 将争议标记为 `remediated` 或 `canceled`；在争议经 `publish-dispute-release` 出具或显式关闭前，普通 `publish` 会以 `dispute_open` 拒绝，避免沿用原多数绕过复查。
+6. 发布人用 `publish-dispute-release` 重新出具相关结论。发布仍只聚合原评阅意见并执行独立机构数量、法定人数和多数规则；有限核查只决定争议 pair 中哪些原意见可进入本次发布，不增加一张核查票。发布包冻结匿名的 `disputeReview`，并通过 `release_inspection` 与 `opinion_continuation` 记录“哪次有限核查让哪些原意见继续或不再使用”。
+7. `dispute-trace` 供收件员、评阅负责人和审计员查看完整追溯；`inspection-proof` 供审计员、本校负责人或被指定核查人核验签名链。原评阅人仍可用自己的身份查询 `opinion-proof` 和 `access-history` 中的原授权、原领取与原意见，但不能读取本次补充出处，也不能查询争议核查链。
+
+其他轮次和未涉及争议的材料继续使用原有 `add-seat`、`view-material`、`file-opinion`、`publish` 权限与规则；争议流程的撤回、凭据存疑和审计检查会同步检查新增表及发布追溯链。运行 `npm run acceptance:dispute` 可查看完整的补充同意、签名领取、核查、重新出具和追溯示例。
+
+审计员可按批次查询事件摘要，核查历史签名和摘录发放，检查台账内的业务引用，并用独立保存的流水检查点核对历史边界。运行示例见 `samples/acceptance.mjs`；争议有限核查示例见 `samples/dispute-review.mjs`。

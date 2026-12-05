@@ -143,5 +143,96 @@ export function finishInput(file = 'case-a', previous = null) {
 }
 
 export function recheck(book, packet, minute, actor = 'auditor') {
-  return book.query('verify-release', { packet }, minute, actor);
+  const cleanPacket = { release: packet.release, seal: packet.seal, body: packet.body };
+  return book.query('verify-release', { packet: cleanPacket }, minute, actor);
+}
+
+export function disputeLines() {
+  return [
+    { id: 'source-line-1', source: '参与者提交的第 3 段出处核对', text: '引文对应原句第 12 页，核对记录显示三处引号均已修正。' },
+    { id: 'source-line-2', source: '协作记录中的出处行', text: '修改时间与提交时间一致，附件摘要与封存材料一致。' },
+  ];
+}
+
+export function disputeInput(file = 'case-a', opinions = ['opinion-seat-a', 'opinion-seat-b'], lines = disputeLines()) {
+  return {
+    kind: 'apply-dispute-review', case: file, opinions,
+    issue: '两条意见对关键引文及其出处是否足以支持各自判断存在分歧', lines,
+  };
+}
+
+export function supplementConsentInput(dispute, items = ['source-line-1'], until = at(45),
+  purpose = '仅用于本次争议的引文出处有限核查') {
+  return { kind: 'grant-supplement-consent', dispute, items, purpose, until };
+}
+
+export function inspectionAssignInput(dispute, checker, acceptUntil = at(22)) {
+  return { kind: 'assign-inspection', dispute, credential: checker.credential, acceptUntil };
+}
+
+export function openInspectionInput(inspection) {
+  return {
+    kind: 'open-inspection', inspection: inspection.inspection,
+    envelope: signed(inspection.key, 'inspection-open', inspection.handoff),
+  };
+}
+
+export function inspectionReadInput(inspection, request) {
+  const h = inspection.handoff;
+  const payload = {
+    desk: h.desk, inspection: h.inspection, dispute: h.dispute, label: h.label,
+    credential: h.credential, scope: h.scope, request, opinions: h.opinions, purpose: h.purpose,
+  };
+  return {
+    kind: 'view-inspection', inspection: h.inspection,
+    envelope: signed(inspection.key, 'inspection-disclose', payload),
+  };
+}
+
+export function inspectionAckInput(inspection, receipt, request) {
+  const h = inspection.handoff;
+  const receiptId = receipt.receipt ?? receipt.id;
+  const payload = {
+    desk: h.desk, inspection: h.inspection, receipt: receiptId, label: h.label,
+    credential: h.credential, scope: h.scope, received: receipt.received,
+    dispute: h.dispute, opinions: h.opinions,
+    resolves: { dispute: h.dispute, opinions: h.opinions, issue: h.issue }, request,
+  };
+  return {
+    kind: 'acknowledge-inspection', inspection: h.inspection, receipt: receiptId,
+    envelope: signed(inspection.key, 'inspection-ack', payload),
+  };
+}
+
+export function inspectionFindingInput(inspection, receipt, request, options = {}) {
+  const h = inspection.handoff;
+  const receiptId = receipt.receipt ?? receipt.id;
+  const outcome = options.outcome ?? 'resolved';
+  const continues = options.continues ?? ['opinion-seat-a'];
+  const explanation = options.explanation ?? '有限出处行显示争议引文可支持被延续意见的核对结论';
+  const payload = {
+    desk: h.desk, inspection: h.inspection, receipt: receiptId, credential: h.credential,
+    scope: h.scope, received: receipt.received, dispute: h.dispute, opinions: h.opinions,
+    outcome, continues: [...continues].sort(), explanation, request,
+  };
+  return {
+    kind: 'file-inspection-finding', inspection: h.inspection, receipt: receiptId,
+    outcome, continues: [...continues].sort(), explanation,
+    envelope: signed(inspection.key, 'inspection-finding', payload),
+  };
+}
+
+export function disputeReleaseInput(file = 'case-a', dispute = 'dispute-a', predecessor = null,
+  note = '争议范围经指定核查人有限核验后重新出具') {
+  return { kind: 'publish-dispute-release', case: file, dispute, predecessor, note };
+}
+
+export function collectInspection(book, inspection, minute, requestBase = 'inspection') {
+  book.put(`open-${requestBase}`, inspection.reviewer, minute, openInspectionInput(inspection));
+  const viewRequest = `view-${requestBase}`;
+  const receipt = book.put(viewRequest, inspection.reviewer, minute, inspectionReadInput(inspection, viewRequest));
+  const ackRequest = `ack-${requestBase}`;
+  book.put(ackRequest, inspection.reviewer, minute,
+    inspectionAckInput(inspection, { ...receipt, id: receipt.receipt ?? viewRequest }, ackRequest));
+  return { ...receipt, id: receipt.receipt ?? viewRequest, ackRequest };
 }

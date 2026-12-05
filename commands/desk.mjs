@@ -18,8 +18,13 @@ import { openRoster } from '../panels/availability.mjs';
 import { caseHistory } from '../intake/history.mjs';
 import { roundDocket } from '../results/docket.mjs';
 import { acceptRelease, receiptInbox, respondToRestriction } from '../results/delivery.mjs';
-import { publish, releasePacket, verifyRelease } from '../results/releases.mjs';
+import { publish, publishDisputeRelease, releasePacket, verifyRelease } from '../results/releases.mjs';
 import { discontinue, withdrawCase } from '../results/incidents.mjs';
+import {
+  acknowledgeInspection, applyDisputeReview, assignInspection, closeDispute, disputeTrace,
+  fileInspectionFinding, grantSupplementConsent, inspectionProof, openInspection,
+  renderInspectionDisclosure, revokeSupplementConsent, viewInspection,
+} from '../panels/disputes.mjs';
 
 const requests = new Map([
   ['initialize', initialize], ['invite', invite], ['prove-candidate', proveCandidate],
@@ -28,6 +33,13 @@ const requests = new Map([
   ['withdraw-case', withdrawCase], ['add-seat', addSeat], ['release-seat', releaseSeat],
   ['expire-round-seats', expireRoundSeats], ['open-seat', openSeat], ['view-material', authorizeDisclosure],
   ['file-opinion', fileOpinion], ['publish', publish],
+  ['publish-dispute-release', publishDisputeRelease],
+  ['apply-dispute-review', applyDisputeReview],
+  ['grant-supplement-consent', grantSupplementConsent],
+  ['revoke-supplement-consent', revokeSupplementConsent],
+  ['assign-inspection', assignInspection], ['open-inspection', openInspection],
+  ['view-inspection', viewInspection], ['acknowledge-inspection', acknowledgeInspection],
+  ['file-inspection-finding', fileInspectionFinding], ['close-dispute', closeDispute],
   ['accept-release', acceptRelease], ['respond-to-restriction', respondToRestriction],
 ]);
 
@@ -37,6 +49,7 @@ const views = new Map([
   ['opinion-proof', opinionProof], ['release', releasePacket], ['verify-release', verifyRelease],
   ['access-history', accessHistory], ['docket', roundDocket], ['receipt-inbox', receiptInbox],
   ['availability', openRoster], ['case-history', caseHistory],
+  ['dispute-trace', disputeTrace], ['inspection-proof', inspectionProof],
 ]);
 
 const help = [
@@ -85,15 +98,25 @@ function submit(s, actor, when, id, raw) {
     const head = tip(s);
     const prior = replay(s, ctx, raw);
     if (prior) {
-      if (raw.kind !== 'view-material') return prior;
-      const actual = { ...ctx, now: Math.max(now, head.happened_at) };
-      return { ...prior, result: renderDisclosure(s, raw, actual, prior.result) };
+      if (raw.kind === 'view-material') {
+        const actual = { ...ctx, now: Math.max(now, head.happened_at) };
+        return { ...prior, result: renderDisclosure(s, raw, actual, prior.result) };
+      }
+      if (raw.kind === 'view-inspection') {
+        const actual = { ...ctx, now: Math.max(now, head.happened_at) };
+        return { ...prior, result: renderInspectionDisclosure(s, raw, actual, prior.result) };
+      }
+      return prior;
     }
     need(now >= head.happened_at, 'ledger_time', '新办理时刻不可早于台账末项');
     if (raw.kind !== 'initialize') s.desk();
     const outcome = handler(s, raw, ctx);
     const receipt = record(s, ctx, raw, outcome, head);
-    return raw.kind === 'view-material' ? { ...receipt, result: renderDisclosure(s, raw, ctx, outcome) } : receipt;
+    if (raw.kind === 'view-material') return { ...receipt, result: renderDisclosure(s, raw, ctx, outcome) };
+    if (raw.kind === 'view-inspection') {
+      return { ...receipt, result: renderInspectionDisclosure(s, raw, ctx, outcome) };
+    }
+    return receipt;
   });
 }
 

@@ -1,6 +1,7 @@
 import { digest, need, same } from './shape.mjs';
 import { itemLabel, segments } from '../intake/materials.mjs';
 import { authenticOpinion } from '../panels/opinions.mjs';
+import { verifyDisputeArchive } from '../panels/disputes.mjs';
 import { inspectJournal } from './journal.mjs';
 
 function observe(s, sql, code) {
@@ -61,5 +62,6 @@ export function verifyDesk(s, actor, anchor) {
   for (const release of releases) {
     need(digest(JSON.parse(release.body)) === release.seal, 'release_integrity', '签发摘要不匹配');
   }
-  return { ...journal, materials: files.length, opinions: opinions.length, releases: releases.length };
+  const disputeSummary = verifyDisputeArchive(s);
+  return { ...journal, materials: files.length, opinions: opinions.length, releases: releases.length, ...disputeSummary };
 }

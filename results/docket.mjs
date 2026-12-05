@@ -10,6 +10,14 @@ function summarize(s, file, round, at) {
   if (file.status !== 'consented' || at >= file.consent_until || at >= round.review_ends) {
     return { label: file.label, action: file.status === 'sealed' ? 'consent-needed' : 'closed', release: issued?.id ?? null };
   }
+  const activeDispute = s.get(`SELECT id,state FROM dispute WHERE case_id=?
+    AND state NOT IN ('issued','closed','canceled') ORDER BY created_at DESC,id DESC LIMIT 1`, file.id);
+  if (activeDispute) {
+    return {
+      label: file.label, action: activeDispute.state === 'checked' ? 'dispute-ready-to-issue' : 'dispute-review',
+      dispute: activeDispute.id, disputeState: activeDispute.state, release: issued?.id ?? null,
+    };
+  }
   const seats = liveSeats(s, file.id, at);
   const holding = seats.filter((row) => row.phase !== 'filed').length;
   const eligible = qualifiedOpinions(s, file.id);

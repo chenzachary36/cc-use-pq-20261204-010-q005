@@ -171,6 +171,119 @@ CREATE TABLE IF NOT EXISTS receipt_response (
   successor TEXT REFERENCES release(id),
   note TEXT NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS dispute (
+  id TEXT PRIMARY KEY,
+  case_id TEXT NOT NULL REFERENCES case_file(id),
+  round_id TEXT NOT NULL REFERENCES round(id),
+  opinion_a TEXT NOT NULL REFERENCES opinion(id),
+  opinion_b TEXT NOT NULL REFERENCES opinion(id),
+  issue TEXT NOT NULL,
+  requested_items TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES operator(id),
+  created_at INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('requested','consented','assigned','checked','issued','closed','canceled')),
+  consent_id TEXT,
+  inspection_id TEXT,
+  outcome TEXT,
+  resolved_at INTEGER,
+  closed_at INTEGER,
+  closure_reason TEXT,
+  CHECK (opinion_a <> opinion_b)
+) STRICT;
+CREATE INDEX IF NOT EXISTS dispute_case ON dispute(case_id, state);
+CREATE TABLE IF NOT EXISTS supplement_item (
+  dispute_id TEXT NOT NULL REFERENCES dispute(id),
+  item_id TEXT NOT NULL,
+  case_id TEXT NOT NULL REFERENCES case_file(id),
+  source TEXT NOT NULL,
+  content TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (dispute_id, item_id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS supplement_consent (
+  id TEXT PRIMARY KEY,
+  dispute_id TEXT NOT NULL UNIQUE REFERENCES dispute(id),
+  case_id TEXT NOT NULL REFERENCES case_file(id),
+  granted_items TEXT NOT NULL,
+  scope_digest TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  consent_operator TEXT NOT NULL REFERENCES operator(id),
+  consented_at INTEGER NOT NULL,
+  consent_until INTEGER NOT NULL,
+  withdrawn_at INTEGER,
+  withdrawal_reason TEXT,
+  CHECK (consented_at < consent_until)
+) STRICT;
+CREATE TABLE IF NOT EXISTS inspection (
+  id TEXT PRIMARY KEY,
+  dispute_id TEXT NOT NULL UNIQUE REFERENCES dispute(id),
+  consent_id TEXT NOT NULL REFERENCES supplement_consent(id),
+  case_id TEXT NOT NULL REFERENCES case_file(id),
+  round_id TEXT NOT NULL REFERENCES round(id),
+  credential TEXT NOT NULL REFERENCES reviewer_key(id),
+  reviewer TEXT NOT NULL,
+  school_id TEXT NOT NULL REFERENCES school(id),
+  chair TEXT NOT NULL REFERENCES operator(id),
+  invited_at INTEGER NOT NULL,
+  accept_ends INTEGER NOT NULL,
+  due_at INTEGER NOT NULL,
+  challenge TEXT NOT NULL,
+  items TEXT NOT NULL,
+  scope_digest TEXT NOT NULL,
+  phase TEXT NOT NULL CHECK (phase IN ('offered','opened','completed','blocked','expired','canceled')),
+  opened_at INTEGER,
+  opening TEXT,
+  completed_at INTEGER,
+  final_at INTEGER,
+  termination TEXT,
+  CHECK (invited_at < accept_ends AND accept_ends < due_at)
+) STRICT;
+CREATE INDEX IF NOT EXISTS inspection_credential ON inspection(credential, phase);
+CREATE TABLE IF NOT EXISTS inspection_receipt (
+  id TEXT PRIMARY KEY,
+  inspection_id TEXT NOT NULL REFERENCES inspection(id),
+  created_at INTEGER NOT NULL,
+  contents_digest TEXT NOT NULL,
+  target TEXT NOT NULL,
+  proof TEXT NOT NULL,
+  ack_at INTEGER,
+  ack_request TEXT,
+  acknowledgement TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS inspection_finding (
+  id TEXT PRIMARY KEY,
+  inspection_id TEXT NOT NULL UNIQUE REFERENCES inspection(id),
+  dispute_id TEXT NOT NULL REFERENCES dispute(id),
+  case_id TEXT NOT NULL REFERENCES case_file(id),
+  credential TEXT NOT NULL REFERENCES reviewer_key(id),
+  reviewer TEXT NOT NULL,
+  school_id TEXT NOT NULL REFERENCES school(id),
+  receipt_id TEXT NOT NULL REFERENCES inspection_receipt(id),
+  filed_at INTEGER NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('resolved','insufficient','inconclusive')),
+  continues TEXT NOT NULL,
+  explanation TEXT NOT NULL,
+  proof TEXT NOT NULL,
+  disputed_at INTEGER,
+  dispute_reason TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS release_inspection (
+  release_id TEXT NOT NULL REFERENCES release(id),
+  inspection_id TEXT NOT NULL REFERENCES inspection(id),
+  dispute_id TEXT NOT NULL REFERENCES dispute(id),
+  finding_id TEXT NOT NULL REFERENCES inspection_finding(id),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (release_id, inspection_id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS opinion_continuation (
+  release_id TEXT NOT NULL REFERENCES release(id),
+  inspection_id TEXT NOT NULL REFERENCES inspection(id),
+  opinion_id TEXT NOT NULL REFERENCES opinion(id),
+  decision TEXT NOT NULL CHECK (decision IN ('continued','not-used')),
+  at INTEGER NOT NULL,
+  PRIMARY KEY (release_id, opinion_id)
+) STRICT;
 CREATE TABLE IF NOT EXISTS journal (
   seq INTEGER PRIMARY KEY,
   request TEXT NOT NULL UNIQUE,

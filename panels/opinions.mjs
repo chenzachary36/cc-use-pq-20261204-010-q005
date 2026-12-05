@@ -63,9 +63,15 @@ export function authenticOpinion(s, opinion) {
 
 export function opinionProof(s, raw, ctx) {
   shape(raw, ['opinion']);
-  s.operator(ctx.actor, ['auditor']);
   const row = present(s.get('SELECT * FROM opinion WHERE id=?', code(raw.opinion)), '没有这份评阅意见');
-  return { opinion: row.id, credential: row.credential, signed: iso(row.filed_at),
-    verified: true, digest: authenticOpinion(s, row),
-    state: row.disputed_at === null ? 'accepted' : 'disputed' };
+  const assignment = s.assignment(row.assignment_id);
+  const actor = s.get('SELECT role FROM operator WHERE id=?', ctx.actor);
+  need(actor?.role === 'auditor' || assignment.reviewer === ctx.actor,
+    'operator_scope', '只有审计人员或意见签署人可核验自己的原意见');
+  return {
+    opinion: row.id, assignment: row.assignment_id, credential: row.credential,
+    verdict: row.verdict, explanation: row.explanation, basis: row.basis,
+    signed: iso(row.filed_at), verified: true, digest: authenticOpinion(s, row),
+    state: row.disputed_at === null ? 'accepted' : 'disputed',
+  };
 }

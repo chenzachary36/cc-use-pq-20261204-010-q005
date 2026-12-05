@@ -5,8 +5,10 @@ import { seatProof } from './seats.mjs';
 
 export function accessHistory(s, raw, ctx) {
   shape(raw, ['assignment'], ['after', 'limit']);
-  s.operator(ctx.actor, ['auditor']);
   const row = s.assignment(code(raw.assignment));
+  const actor = s.get('SELECT role FROM operator WHERE id=?', ctx.actor);
+  need(actor?.role === 'auditor' || row.reviewer === ctx.actor,
+    'operator_scope', '只有审计人员或席位签署人可查自己的原授权和领取记录');
   const key = s.credential(row.credential);
   const file = s.file(row.case_id);
   const round = s.round(row.round_id);
